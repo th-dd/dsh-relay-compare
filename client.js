@@ -19,7 +19,7 @@ window.__ModuleLoader__.load({
         relay: '中转站',
         session: '本会话',
         today: '今日',
-        total: '累计(本机记录)',
+        total: '累计(本机记录·非全历史)',
         empty: '暂无用量',
         saving: '省',
         overspend: '多付',
@@ -59,6 +59,39 @@ window.__ModuleLoader__.load({
         priceSourceLabel: '价格来源',
         sourcePlatform: '政策价',
         sourceList: '表价',
+        sourceManual: '手填',
+        sourceNewApi: 'New API',
+        sourceLabel: '来源',
+        basisManual: '手填单价',
+        basisPlatform: '中转站政策价',
+        basisList: '中转站表价',
+        basisNewApiExpr: '动态表达式(按调用时刻/token)',
+        basisNewApiStatic: '静态倍率',
+        basisNewApiFallback: '表达式失败→静态倍率',
+        basisNewApiRequest: '按次价',
+        basisGroupMissing: '分组不可用',
+        newApiGroup: 'New API 分组(留空=公开基础价)',
+        newApiRate: 'New API 汇率 USD→CNY(留空用站点)',
+        newApiMode: 'New API /api/pricing',
+        legacyMode: '公开价接口 /api/prices',
+        groupPublic: '公开基础价',
+        groupSelected: '分组',
+        manualTitle: '手填模型单价(人民币 / 百万 tokens)',
+        manualHint: '手填优先于 API；任一字段改动即覆盖该模型的 API 价(四项一起保存)。',
+        tokenInput: '输入',
+        tokenCacheRead: '缓存读',
+        tokenCacheWrite: '缓存写',
+        tokenOutput: '输出',
+        manualModel: '模型/别名',
+        addManual: '添加手填模型',
+        removeManual: '清除手填',
+        cumulativePrefix: '累计',
+        cumulativeNote: '累计为本机记录，不是全历史；会话明细最多保留最近 {n} 个，未回放会话日志。',
+        retained: '会话明细 {n}/{max}',
+        turnFee: '本轮费用',
+        turnPartial: '双边有价 {a}/{b} 次',
+        turnUnpriced: '缺价，未计入差额',
+        turnBasis: '口径',
         refreshMinutes: '自动同步间隔(分钟)',
         holidays: '节假日 YYYY-MM-DD(逗号分隔)',
         invalidHolidays: '已忽略无效日期',
@@ -82,7 +115,7 @@ window.__ModuleLoader__.load({
         relay: 'Relay',
         session: 'This session',
         today: 'Today',
-        total: 'Total (local records)',
+        total: 'Total (local, not full history)',
         empty: 'No usage yet',
         saving: 'Saves',
         overspend: 'Costs extra',
@@ -122,6 +155,39 @@ window.__ModuleLoader__.load({
         priceSourceLabel: 'Price source',
         sourcePlatform: 'Policy price',
         sourceList: 'List price',
+        sourceManual: 'Manual',
+        sourceNewApi: 'New API',
+        sourceLabel: 'Source',
+        basisManual: 'Manual unit price',
+        basisPlatform: 'Relay policy price',
+        basisList: 'Relay list price',
+        basisNewApiExpr: 'Dynamic expression (per call time/tokens)',
+        basisNewApiStatic: 'Static ratios',
+        basisNewApiFallback: 'Expression failed → static ratios',
+        basisNewApiRequest: 'Per-request price',
+        basisGroupMissing: 'Group unavailable',
+        newApiGroup: 'New API group (empty = public base price)',
+        newApiRate: 'New API USD→CNY rate (empty = site)',
+        newApiMode: 'New API /api/pricing',
+        legacyMode: 'Legacy /api/prices',
+        groupPublic: 'Public base price',
+        groupSelected: 'Group',
+        manualTitle: 'Manual model prices (CNY per 1M tokens)',
+        manualHint: 'Manual overrides the API. Editing any field overrides that model’s API price (all four fields are saved together).',
+        tokenInput: 'input',
+        tokenCacheRead: 'cache read',
+        tokenCacheWrite: 'cache write',
+        tokenOutput: 'output',
+        manualModel: 'Model/alias',
+        addManual: 'Add manual model',
+        removeManual: 'Remove manual price',
+        cumulativePrefix: 'Total',
+        cumulativeNote: 'Totals are local records, not full history; session details keep at most the latest {n}, with no session-log replay.',
+        retained: 'Session details {n}/{max}',
+        turnFee: 'This turn',
+        turnPartial: 'both sides priced {a}/{b} calls',
+        turnUnpriced: 'missing price; excluded from diff',
+        turnBasis: 'Basis',
         refreshMinutes: 'Auto-sync interval (minutes)',
         holidays: 'Holidays YYYY-MM-DD (comma separated)',
         invalidHolidays: 'ignored invalid dates',
@@ -211,6 +277,24 @@ window.__ModuleLoader__.load({
       return '≈0%'
     }
 
+    const basisLabel = (basis, t) => ({
+      manual: t.basisManual,
+      platform: t.basisPlatform,
+      list: t.basisList,
+      'new-api-expr': t.basisNewApiExpr,
+      'new-api-static': t.basisNewApiStatic,
+      'new-api-static-fallback': t.basisNewApiFallback,
+      'new-api-request': t.basisNewApiRequest,
+      'new-api-group-missing': t.basisGroupMissing,
+    }[basis] ?? '')
+
+    const sourceLabel = (source, t) => ({
+      manual: t.sourceManual,
+      platform: t.sourcePlatform,
+      list: t.sourceList,
+      'new-api': t.sourceNewApi,
+    }[source] ?? '')
+
     const parseDates = (text) => {
       const items = String(text ?? '').split(',').map((s) => s.trim()).filter(Boolean)
       return {
@@ -297,6 +381,62 @@ window.__ModuleLoader__.load({
         background: TOKEN.bgLayer2, color: TOKEN.label, fontSize: '12px', cursor: 'pointer',
       },
       hr: { border: 'none', borderTop: `1px solid ${TOKEN.border}`, margin: '2px 0' },
+    }
+
+    /**
+     * 每轮结束后在操作行旁边（官方「本轮用量」所在的 turn tail）显示本轮双边成本。
+     * 官方弹层本身没有插件槽位，只能放在紧邻的 turnTail 列表槽位里；token 明细仍在弹层内。
+     */
+    function TurnCost(props) {
+      const locale = useLocale(props.ctx)
+      const t = DICT[locale] ?? DICT.zh
+      const [entry, setEntry] = React.useState(null)
+      const [loaded, setLoaded] = React.useState(false)
+
+      React.useEffect(() => {
+        let alive = true
+        setEntry(null)
+        setLoaded(false)
+        if (!props.sessionId || props.turn == null) {
+          setLoaded(true)
+          return () => { alive = false }
+        }
+        const query = new URLSearchParams({ sessionId: String(props.sessionId), turn: String(props.turn) })
+        fetch(`/dsh-relay-compare/turn?${query.toString()}`)
+          .then((response) => response.json())
+          .then((body) => { if (alive) setEntry(body?.entry ?? null) })
+          .catch(() => { if (alive) setEntry(null) })
+          .finally(() => { if (alive) setLoaded(true) })
+        return () => { alive = false }
+      }, [props.sessionId, props.turn])
+
+      if (!loaded || !entry || !((entry.calls ?? 0) > 0)) return null
+      const hits = entry.atCalls ?? 0
+      const calls = entry.calls ?? 0
+      const official = entry.officialAt ?? 0
+      const relay = entry.relayAt ?? 0
+      const saved = entry.saveAt ?? 0
+      const d = diffText(saved, t)
+      const pct = pctText(official, saved)
+      const basis = basisLabel(entry.basis, t)
+      const partial = hits > 0 && calls > hits
+      return h('div', {
+        style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', fontSize: '12px', color: TOKEN.label2, padding: '2px 4px' },
+        title: entry.basisDetail ? `${t.turnBasis}: ${entry.basisDetail}` : undefined,
+      },
+        h('span', { style: { fontWeight: 600 } }, t.turnFee),
+        hits > 0
+          ? h(React.Fragment, null,
+              h('span', null, `${t.official} ${money(official)}`),
+              h('span', null, `${t.relay} ${money(relay)}`),
+              d.word
+                ? h('span', { style: d.style }, `${d.word} ${d.text}${pct ? ` (${pct})` : ''}`)
+                : h('span', { style: styles.faint }, `${t.even} (0%)`),
+            )
+          : h('span', { style: styles.faint }, `${t.official} ${official > 0 ? money(official) : '—'} · ${t.relay} — · ${t.turnUnpriced}`),
+        partial ? h('span', { style: styles.faint }, t.turnPartial.replace('{a}', String(hits)).replace('{b}', String(calls))) : null,
+        basis ? h('span', { style: styles.faint }, `· ${t.turnBasis}: ${basis}`) : null,
+      )
     }
 
     /**
@@ -390,6 +530,7 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = React.useState(false)
       const [draft, setDraft] = React.useState(null)
       const [note, setNote] = React.useState(null)
+      const [newModel, setNewModel] = React.useState('')
       const { data, error, reload } = useSnapshot(sessionId)
 
       React.useEffect(() => {
@@ -437,6 +578,19 @@ window.__ModuleLoader__.load({
       const diff = diffText(diffNow, t)
       const pct = pctText(officialNow, diffNow)
       const nextSwitch = data?.nextSwitchAt ? Math.max(0, Math.round((data.nextSwitchAt - Date.now()) / 60000)) : null
+      const totalAtHits = totalEntry?.atCalls ?? 0
+      const totalComparable = totalAtHits > 0 ? totalAtHits : (totalEntry?.pricedCalls ?? 0)
+      const totalOfficialNow = totalAtHits > 0
+        ? (totalEntry?.officialAt ?? 0)
+        : (usePeak ? (totalEntry?.officialPeak ?? 0) : (totalEntry?.officialOff ?? 0))
+      const totalDiffNow = totalAtHits > 0
+        ? (totalEntry?.saveAt ?? 0)
+        : (usePeak ? (totalEntry?.savePeak ?? 0) : (totalEntry?.saveOff ?? 0))
+      const cumulativeDiff = diffText(totalDiffNow, t)
+      const cumulativePct = pctText(totalOfficialNow, totalDiffNow)
+      const coverage = data?.coverage ?? {}
+      const maxSessions = coverage.maxSessions ?? 300
+      const retainedSessions = coverage.retainedSessions ?? 0
 
       const refresh = async () => {
         setBusy(true)
@@ -470,6 +624,10 @@ window.__ModuleLoader__.load({
               priceSource: settings.priceSource,
               refreshMinutes: Number(settings.refreshMinutes ?? 30),
               holidays: holidays.valid,
+              modelMap: settings.modelMap ?? {},
+              manualPrices: settings.manualPrices ?? {},
+              newApiGroup: settings.newApiGroup ?? '',
+              newApiExchangeRate: settings.newApiExchangeRate === '' ? null : settings.newApiExchangeRate,
             }),
           })
           const json = await response.json()
@@ -517,6 +675,15 @@ window.__ModuleLoader__.load({
                   }, `${atHits}/${scopedCalls}`)
                 : null)
           : h('span', { style: styles.muted }, t.empty),
+        totalComparable > 0
+          ? h('span', {
+              style: { ...styles.faint, marginLeft: '4px' },
+              title: t.cumulativeNote.replace('{n}', String(maxSessions)),
+            }, `· ${t.cumulativePrefix} `,
+            cumulativeDiff.word
+              ? h('span', { style: cumulativeDiff.style }, `${cumulativeDiff.word} ${cumulativeDiff.text}${cumulativePct ? ` (${cumulativePct})` : ''}`)
+              : h('span', null, `${t.even} (0%)`))
+          : null,
         h('span', { style: styles.faint }, open ? '▾' : '▸'),
         (error || stale || unpriced > 0)
           ? h('span', {
@@ -531,6 +698,9 @@ window.__ModuleLoader__.load({
       const models = data?.modelPrices ?? []
       const unpricedModels = models.filter((row) => row.source === 'none')
       const discountUnit = locale === 'en' ? 'off' : '折'
+      const manualPrices = settings.manualPrices && typeof settings.manualPrices === 'object' ? settings.manualPrices : {}
+      const modelByName = new Map(models.map((row) => [row.model, row]))
+      const manualModels = [...new Set([...models.map((row) => row.model), ...Object.keys(manualPrices)])].sort()
 
       const costRows = [
         { label: t.session, entry },
@@ -577,9 +747,12 @@ window.__ModuleLoader__.load({
             ),
           ),
           h(AtNote, { covered, uncovered, totalEntry, t }),
+          h('div', { style: styles.faint },
+            t.cumulativeNote.replace('{n}', String(maxSessions)),
+            ` · ${t.retained.replace('{n}', String(retainedSessions)).replace('{max}', String(maxSessions))}`),
           entry
             ? h('div', { style: styles.faint },
-                `${entry.calls ?? 0} ${t.callsUnit} · ${t.tokensIn} ${compact(entry.input)} · ${t.tokensCache} ${compact(entry.cacheRead)} · ${t.tokensOut} ${compact((entry.output ?? 0) + (entry.reasoning ?? 0))}`)
+                `${entry.calls ?? 0} ${t.callsUnit} · ${t.tokensIn} ${compact(entry.input)} · ${t.tokensCache} ${compact(entry.cacheRead)} · ${t.tokensOut} ${compact(entry.output)}`)
             : null,
           (unpriced > 0 || unpricedModels.length > 0)
             ? h('div', { style: { color: TOKEN.warn } },
@@ -587,7 +760,9 @@ window.__ModuleLoader__.load({
             : null,
           h('hr', { style: styles.hr }),
           h('div', { style: styles.faint },
-            `${t.priceSource}: ${settings.priceSource === 'list' ? t.sourceList : t.sourcePlatform} · ${t.refreshed}: ${fetchedAt ? new Date(fetchedAt).toLocaleTimeString() : t.never}`,
+            `${t.priceSource}: ${data?.prices?.mode === 'new-api'
+              ? `${t.newApiMode} · ${settings.newApiGroup ? `${t.groupSelected} ${settings.newApiGroup}` : t.groupPublic}`
+              : `${t.legacyMode} · ${settings.priceSource === 'list' ? t.sourceList : t.sourcePlatform}`} · ${t.refreshed}: ${fetchedAt ? new Date(fetchedAt).toLocaleTimeString() : t.never}`,
             stale ? ` · ${t.stale}` : '',
             data?.prices?.error ? ` · ${String(data.prices.error)}` : ''),
           h('div', { style: styles.row },
@@ -605,16 +780,23 @@ window.__ModuleLoader__.load({
                       h('th', { style: styles.th }, t.colOfficialPeak),
                       h('th', { style: styles.th }, t.listPrice),
                       h('th', { style: styles.th }, t.platformPrice),
+                      h('th', { style: styles.th }, t.sourceLabel),
                     )),
                     h('tbody', null, models.map((row) => {
-                      const listPrice = row.list ?? (row.source === 'list' ? row.relay : null)
-                      const platformPrice = row.platform ?? (row.source === 'platform' ? row.relay : null)
+                      const listPrice = row.source === 'manual'
+                        ? row.relay
+                        : (row.list ?? (row.source === 'list' ? row.relay : null))
+                      const platformPrice = row.source === 'manual'
+                        ? null
+                        : (row.platform ?? (row.source === 'platform' ? row.relay : null))
                       return h('tr', { key: row.model },
                         h('td', { style: styles.tdFirst }, row.model),
                         h('td', { style: styles.td }, `${row.officialPeak?.miss ?? '—'} / ${row.officialPeak?.out ?? '—'}`),
                         h('td', { style: styles.td }, `${listPrice?.input ?? '—'} / ${listPrice?.output ?? '—'}`),
                         h('td', { style: styles.td },
                           `${platformPrice?.input ?? '—'} / ${platformPrice?.output ?? '—'}${platformPrice?.discount ? ` (${platformPrice.discount}${discountUnit})` : ''}`),
+                        h('td', { style: styles.td },
+                          [sourceLabel(row.source, t), basisLabel(row.relayBasis, t)].filter(Boolean).join(' · ') || '—'),
                       )
                     })),
                   ),
@@ -638,11 +820,104 @@ window.__ModuleLoader__.load({
                   h('option', { value: 'list' }, t.sourceList),
                 ),
               ),
+              h('div', { style: styles.row },
+                h('span', { style: { ...styles.muted, flex: '0 0 150px' } }, t.newApiGroup),
+                h('select', {
+                  className: 'drc-input',
+                  style: styles.input,
+                  value: settings.newApiGroup ?? '',
+                  onChange: (event) => setDraft({ ...settings, newApiGroup: event.target.value }),
+                },
+                  h('option', { value: '' }, t.groupPublic),
+                  ...(data?.prices?.newApi?.groups ?? []).map((group) => h('option', { key: group.name, value: group.name },
+                    `${group.name} ×${group.ratio}${group.label ? ` · ${group.label}` : ''}`)),
+                  settings.newApiGroup && !(data?.prices?.newApi?.groups ?? []).some((group) => group.name === settings.newApiGroup)
+                    ? h('option', { value: settings.newApiGroup }, settings.newApiGroup)
+                    : null,
+                ),
+              ),
+              field(t.newApiRate, 'newApiExchangeRate', settings.newApiExchangeRate ?? '',
+                { type: 'number', step: 'any', min: '0', placeholder: 'auto' }),
               field(t.refreshMinutes, 'refreshMinutes', String(settings.refreshMinutes ?? 30)),
               field(t.holidays, 'holidaysText', (settings.holidays ?? []).join(','),
                 parseDates(settings.holidaysText ?? '').invalid.length
                   ? { 'aria-invalid': true, style: { ...styles.input, borderColor: TOKEN.error } }
                   : {}),
+              h('div', { style: { ...styles.faint, marginTop: '4px' } }, t.manualTitle),
+              h('div', { style: styles.faint }, t.manualHint),
+              h('div', { className: 'drc-scroll' },
+                h('div', { style: { minWidth: '620px', display: 'flex', flexDirection: 'column', gap: '4px' } },
+                  h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(150px,1.6fr) repeat(4,minmax(68px,1fr)) 76px', gap: '4px', color: TOKEN.label2 } },
+                    h('span', null, t.model),
+                    h('span', null, t.tokenInput),
+                    h('span', null, t.tokenCacheRead),
+                    h('span', null, t.tokenCacheWrite),
+                    h('span', null, t.tokenOutput),
+                    h('span', null, ''),
+                  ),
+                  ...manualModels.map((model) => {
+                    const row = modelByName.get(model)
+                    const manual = manualPrices[model]
+                    const fallback = row?.relay ?? {}
+                    const valueOf = (field) => manual?.[field] ?? fallback?.[field] ?? ''
+                    const update = (field) => (event) => {
+                      const base = manual
+                        ? { ...manual }
+                        : {
+                            input: fallback?.input ?? '',
+                            cached: fallback?.cached ?? '',
+                            cachedWrite: fallback?.cachedWrite ?? '',
+                            output: fallback?.output ?? '',
+                          }
+                      setDraft({ ...settings, manualPrices: { ...manualPrices, [model]: { ...base, [field]: event.target.value } } })
+                    }
+                    const input = (field) => h('input', {
+                      className: 'drc-input',
+                      style: { ...styles.input, minWidth: '0', width: '100%', flex: '1 1 auto' },
+                      type: 'number', step: 'any', min: '0',
+                      value: valueOf(field),
+                      onChange: update(field),
+                    })
+                    return h('div', { key: model, style: { display: 'grid', gridTemplateColumns: 'minmax(150px,1.6fr) repeat(4,minmax(68px,1fr)) 76px', gap: '4px', alignItems: 'center' } },
+                      h('span', { style: { ...styles.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: model },
+                        `${model}${manual ? ` · ${t.sourceManual}` : ''}`),
+                      input('input'), input('cached'), input('cachedWrite'), input('output'),
+                      h('button', {
+                        className: 'drc-btn',
+                        style: { ...styles.button, padding: '2px 6px' },
+                        disabled: !manual || busy,
+                        onClick: () => {
+                          const next = { ...manualPrices }
+                          delete next[model]
+                          setDraft({ ...settings, manualPrices: next })
+                        },
+                      }, t.removeManual),
+                    )
+                  }),
+                ),
+              ),
+              h('div', { style: styles.row },
+                h('input', {
+                  className: 'drc-input',
+                  style: { ...styles.input, flex: '0 1 220px' },
+                  value: newModel,
+                  placeholder: t.manualModel,
+                  onChange: (event) => setNewModel(event.target.value),
+                }),
+                h('button', {
+                  className: 'drc-btn',
+                  style: styles.button,
+                  disabled: !newModel.trim() || busy,
+                  onClick: () => {
+                    const name = newModel.trim()
+                    if (!name) return
+                    const next = { ...manualPrices }
+                    if (!next[name]) next[name] = { input: '', cached: '', cachedWrite: '', output: '' }
+                    setDraft({ ...settings, manualPrices: next })
+                    setNewModel('')
+                  },
+                }, t.addManual),
+              ),
               h('div', { style: styles.row },
                 h('button', { className: 'drc-btn', style: styles.button, onClick: save, disabled: busy }, t.save),
                 draft ? h('button', { className: 'drc-btn', style: styles.button, onClick: () => setDraft(null), disabled: busy }, t.discard) : null,
@@ -666,6 +941,11 @@ window.__ModuleLoader__.load({
           id: 'relay-compare',
           order: 6,
         }, (props) => h(Boundary, { locale: readLocale(ctx) }, h(Widget, { ...props, ctx }))))
+        ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
+          name: 'conversation.chat.turnTail',
+          id: 'relay-compare-turn-cost',
+          order: 50,
+        }, (props) => h(Boundary, { locale: readLocale(ctx) }, h(TurnCost, { ...props, ctx }))))
       },
     }
   },
