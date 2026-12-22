@@ -392,23 +392,25 @@ window.__ModuleLoader__.load({
       const t = DICT[locale] ?? DICT.zh
       const [entry, setEntry] = React.useState(null)
       const [loaded, setLoaded] = React.useState(false)
+      // turnTail 的 owner.turn 是 TurnLocation 对象（含 .turn 数字），不是数字本身。
+      const turnNumber = props.turn && typeof props.turn === 'object' ? props.turn.turn : props.turn
 
       React.useEffect(() => {
         let alive = true
         setEntry(null)
         setLoaded(false)
-        if (!props.sessionId || props.turn == null) {
+        if (!props.sessionId || turnNumber == null) {
           setLoaded(true)
           return () => { alive = false }
         }
-        const query = new URLSearchParams({ sessionId: String(props.sessionId), turn: String(props.turn) })
+        const query = new URLSearchParams({ sessionId: String(props.sessionId), turn: String(turnNumber) })
         fetch(`/dsh-relay-compare/turn?${query.toString()}`)
           .then((response) => response.json())
           .then((body) => { if (alive) setEntry(body?.entry ?? null) })
           .catch(() => { if (alive) setEntry(null) })
           .finally(() => { if (alive) setLoaded(true) })
         return () => { alive = false }
-      }, [props.sessionId, props.turn])
+      }, [props.sessionId, turnNumber])
 
       if (!loaded || !entry || !((entry.calls ?? 0) > 0)) return null
       const hits = entry.atCalls ?? 0
