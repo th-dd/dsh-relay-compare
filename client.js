@@ -1,9 +1,9 @@
 /**
  * dsh-relay-compare — Client 半边
  *
- * 不再占用输入框下沿或回合操作行:本轮与累计费用直接嵌入官方「本轮用量」弹层。
- * 用 MutationObserver 找到官方的 [data-turn-usage-details] 弹层,从触发按钮的
- * [data-turn-tail] 读取轮次,再 portal 一个费用区块进去。
+ * 不再占用输入框下沿或回合操作行:费用直接嵌入官方「本轮用量」与输入框下方的
+ * 「总共用量」两个弹层。用 MutationObserver 找到 [data-turn-usage-details] /
+ * [data-session-stats-usage],再 portal 一个费用区块进去。
  */
 window.__ModuleLoader__.load({
   id: 'dsh-relay-compare',
@@ -984,9 +984,12 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * 官方「本轮用量」弹层没有插件槽位：监听 [data-turn-usage-details]，
-     * 把费用区块 portal 进同一个 dialog。轮次从当前展开的 Usage 按钮所在
-     * 的 [data-turn-tail] 读取，避免把上一轮的费用挂到这一轮。
+     * 官方两个用量弹层都没有插件槽位：
+     * - 回合后的「本轮用量」用 [data-turn-usage-details] 识别，轮次从展开的
+     *   [data-turn-tail] 读取，避免把上一轮的费用挂到这一轮；
+     * - 输入框下方的「总共用量」用 [data-session-stats-usage] 识别，不取轮次，
+     *   也不请求 /turn。
+     * 两种都把费用区块 portal 进同一个 dialog。
      */
     function EmbedHost(props) {
       const ctx = props.ctx
@@ -995,7 +998,9 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         let frame = 0
         const scan = () => {
-          const details = document.querySelector('[data-turn-usage-details]')
+          const turnDetails = document.querySelector('[data-turn-usage-details]')
+          const sessionDetails = document.querySelector('[data-session-stats-usage]')
+          const details = turnDetails ?? sessionDetails
           const dialog = details?.closest('[role="dialog"]') ?? null
           if (!dialog || !details?.parentNode) {
             // Keep the last host mounted: clicking inside the settings panel is outside the
@@ -1003,19 +1008,26 @@ window.__ModuleLoader__.load({
             return
           }
           let turn = null
-          for (const button of document.querySelectorAll('[data-turn-tail] button[aria-haspopup="dialog"][aria-expanded="true"]')) {
-            const tail = button.closest('[data-turn-tail]')
-            const value = Number(tail?.getAttribute('data-turn-tail'))
-            if (Number.isFinite(value)) { turn = value; break }
+          if (turnDetails !== null) {
+            for (const button of document.querySelectorAll('[data-turn-tail] button[aria-haspopup="dialog"][aria-expanded="true"]')) {
+              const tail = button.closest('[data-turn-tail]')
+              const value = Number(tail?.getAttribute('data-turn-tail'))
+              if (Number.isFinite(value)) { turn = value; break }
+            }
+            if (turn === null) return
           }
-          if (turn === null) return
+          const mode = turnDetails !== null ? 'turn' : 'session'
           let container = dialog.querySelector('[data-drc-embed-host]')
           if (container === null) {
             container = document.createElement('div')
             container.setAttribute('data-drc-embed-host', '')
             details.parentNode.insertBefore(container, details.nextSibling)
           }
-          setHost((prev) => (prev !== null && prev.container === container && prev.turn === turn ? prev : { container, turn }))
+          setHost((prev) => (
+            prev !== null && prev.container === container && prev.turn === turn && prev.mode === mode
+              ? prev
+              : { container, turn, mode }
+          ))
         }
         const schedule = () => {
           if (frame) return
@@ -1034,7 +1046,13 @@ window.__ModuleLoader__.load({
       if (host === null) return null
       return ReactDOM.createPortal(
         h(Boundary, { locale: readLocale(ctx) },
-          h(Widget, { ...props, ctx, embedded: true, turn: host.turn, key: String(host.turn) })),
+          h(Widget, {
+            ...props,
+            ctx,
+            embedded: true,
+            turn: host.mode === 'turn' ? host.turn : null,
+            key: `${host.mode}:${host.turn ?? ''}`
+          })),
         host.container,
       )
     }
