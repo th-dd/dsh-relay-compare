@@ -647,57 +647,51 @@ window.__ModuleLoader__.load({
             onClick: () => setOpen(true),
           }, t.openSettings),
         ),
-        !turnLoaded ? null : (turnCalls > 0
-          ? h(React.Fragment, null,
-              h('div', { className: 'drc-embed-row', title: turnBasisTitle },
-                h('span', { className: 'drc-embed-label' }, t.turnFee),
-                turnHits > 0
-                  ? h(React.Fragment, null,
-                      h('span', null, `${t.official} ${money(turnOfficial)}`),
-                      h('span', null, `${t.relay} ${money(turnRelay)}`),
-                      turnDiff.word
-                        ? h('span', { style: turnDiff.style }, `${turnDiff.word} ${turnDiff.text}${turnPct ? ` (${turnPct})` : ''}`)
-                        : h('span', { className: 'drc-embed-detail' }, `${t.even} (0%)`),
-                    )
-                  : h('span', { className: 'drc-embed-detail' },
-                      `${t.official} ${turnOfficial > 0 ? money(turnOfficial) : '—'} · ${t.relay} — · ${t.turnUnpriced}`),
-              ),
-              turnHits > 0 && turnCalls > turnHits
-                ? h('div', { className: 'drc-embed-detail' }, t.turnPartial.replace('{a}', String(turnHits)).replace('{b}', String(turnCalls)))
-                : null,
-              turnBasis
-                ? h('div', { className: 'drc-embed-detail', title: turnBasisTitle }, `${t.turnBasis}: ${turnBasis}`)
-                : null,
-            )
-          : h('div', { className: 'drc-embed-row' },
-              h('span', { className: 'drc-embed-label' }, t.turnFee),
-              h('span', { className: 'drc-embed-detail' }, t.turnNoData))),
-        anyUsage
-          ? h(React.Fragment, null,
-              h('div', { className: 'drc-embed-row' },
-                h('span', { className: 'drc-embed-label' }, t.session),
-                h('span', null, `${t.official} ${money(officialNow)}`),
-                h('span', null, `${t.relay} ${money(relayNow)}`),
-                diff.word
-                  ? h('span', { style: diff.style }, `${diff.word} ${diff.text}${pct ? ` (${pct})` : ''}`)
-                  : h('span', { className: 'drc-embed-detail' }, pricedNow > 0 ? `${t.even} (0%)` : t.unpriced),
-                partial
-                  ? h('span', { className: 'drc-embed-detail', title: t.atNotePartial.replace('{c}', String(atHits)) }, `${atHits}/${scopedCalls}`)
-                  : null,
-              ),
-              totalComparable > 0
-                ? h('div', { className: 'drc-embed-row', title: t.cumulativeNote.replace('{n}', String(maxSessions)) },
-                    h('span', { className: 'drc-embed-label' }, t.cumulativePrefix),
-                    cumulativeDiff.word
-                      ? h('span', { style: cumulativeDiff.style }, `${cumulativeDiff.word} ${cumulativeDiff.text}${cumulativePct ? ` (${cumulativePct})` : ''}`)
-                      : h('span', { className: 'drc-embed-detail' }, `${t.even} (0%)`),
-                  )
-                : null,
-            )
-          : h('div', { className: 'drc-embed-row' },
-              h('span', { className: 'drc-embed-label' }, t.session),
-              h('span', { className: 'drc-embed-detail' }, t.empty)),
-        (error || stale || unpriced > 0 || (turnLoaded && turnCalls > 0 && turnHits === 0))
+        turnNumber != null
+          ? (!turnLoaded ? null : (turnCalls > 0
+              ? h(React.Fragment, null,
+                  h('div', { className: 'drc-embed-row', title: turnBasisTitle },
+                    h('span', { className: 'drc-embed-label' }, t.turnFee),
+                    turnHits > 0
+                      ? h(React.Fragment, null,
+                          h('span', null, `${t.official} ${money(turnOfficial)}`),
+                          h('span', null, `${t.relay} ${money(turnRelay)}`),
+                          turnDiff.word
+                            ? h('span', { style: turnDiff.style }, `${turnDiff.word} ${turnDiff.text}${turnPct ? ` (${turnPct})` : ''}`)
+                            : h('span', { className: 'drc-embed-detail' }, `${t.even} (0%)`),
+                        )
+                      : h('span', { className: 'drc-embed-detail' },
+                          `${t.official} ${turnOfficial > 0 ? money(turnOfficial) : '—'} · ${t.relay} — · ${t.turnUnpriced}`),
+                  ),
+                  turnHits > 0 && turnCalls > turnHits
+                    ? h('div', { className: 'drc-embed-detail' }, t.turnPartial.replace('{a}', String(turnHits)).replace('{b}', String(turnCalls)))
+                    : null,
+                  turnBasis
+                    ? h('div', { className: 'drc-embed-detail', title: turnBasisTitle }, `${t.turnBasis}: ${turnBasis}`)
+                    : null,
+                )
+              : h('div', { className: 'drc-embed-row' },
+                  h('span', { className: 'drc-embed-label' }, t.turnFee),
+                  h('span', { className: 'drc-embed-detail' }, t.turnNoData))))
+          : (anyUsage
+              ? h(React.Fragment, null,
+                  h('div', { className: 'drc-embed-row' },
+                    h('span', { className: 'drc-embed-label' }, t.session),
+                    h('span', null, `${t.official} ${money(officialNow)}`),
+                    h('span', null, `${t.relay} ${money(relayNow)}`),
+                    diff.word
+                      ? h('span', { style: diff.style }, `${diff.word} ${diff.text}${pct ? ` (${pct})` : ''}`)
+                      : h('span', { className: 'drc-embed-detail' }, pricedNow > 0 ? `${t.even} (0%)` : t.unpriced),
+                  ),
+                  partial
+                    ? h('div', { className: 'drc-embed-detail', title: t.atNotePartial.replace('{c}', String(atHits)) },
+                        t.turnPartial.replace('{a}', String(atHits)).replace('{b}', String(scopedCalls)))
+                    : null,
+                )
+              : h('div', { className: 'drc-embed-row' },
+                  h('span', { className: 'drc-embed-label' }, t.session),
+                  h('span', { className: 'drc-embed-detail' }, t.empty))),
+        (error || stale || unpriced > 0 || (turnNumber != null && turnLoaded && turnCalls > 0 && turnHits === 0))
           ? h('div', { className: 'drc-embed-detail', style: { color: TOKEN.warn } },
               error ? `${t.error}: ${error}` : (unpriced > 0 ? t.unpriced : (stale ? t.stale : t.turnUnpriced)))
           : null,
