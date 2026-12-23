@@ -1,9 +1,9 @@
 /**
  * dsh-relay-compare — Client 半边
  *
- * 常驻:输入框下方一条对比 chip(官方 / 中转站 / 省多少)。
- * 展开:详情面板通过 portal 挂到 document.body —— dock 是输入框那一行的布局,
- * 直接把多行面板塞进去会被裁掉,槽位目录也明确要求固定浮层 portal 到 body。
+ * 不再占用输入框下沿或回合操作行:本轮与累计费用直接嵌入官方「本轮用量」弹层。
+ * 用 MutationObserver 找到官方的 [data-turn-usage-details] 弹层,从触发按钮的
+ * [data-turn-tail] 读取轮次,再 portal 一个费用区块进去。
  */
 window.__ModuleLoader__.load({
   id: 'dsh-relay-compare',
@@ -92,6 +92,8 @@ window.__ModuleLoader__.load({
         turnPartial: '双边有价 {a}/{b} 次',
         turnUnpriced: '缺价，未计入差额',
         turnBasis: '口径',
+        openSettings: '明细与设置',
+        turnNoData: '本轮未记录',
         refreshMinutes: '自动同步间隔(分钟)',
         holidays: '节假日 YYYY-MM-DD(逗号分隔)',
         invalidHolidays: '已忽略无效日期',
@@ -188,6 +190,8 @@ window.__ModuleLoader__.load({
         turnPartial: 'both sides priced {a}/{b} calls',
         turnUnpriced: 'missing price; excluded from diff',
         turnBasis: 'Basis',
+        openSettings: 'Details & settings',
+        turnNoData: 'Not recorded for this turn',
         refreshMinutes: 'Auto-sync interval (minutes)',
         holidays: 'Holidays YYYY-MM-DD (comma separated)',
         invalidHolidays: 'ignored invalid dates',
@@ -229,6 +233,13 @@ window.__ModuleLoader__.load({
       .drc-summary{cursor:pointer}
       .drc-scroll{overflow-x:auto;max-width:100%}
       .drc-scroll table{min-width:440px}
+      .drc-embed{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding-top:10px;border-top:0.5px solid var(--dsw-alias-border-l2,#e4e7ec);font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#646a73);min-width:0}
+      .drc-embed-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+      .drc-embed-title{font-weight:600;color:var(--dsw-alias-label-primary,#1f2329)}
+      .drc-embed-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-width:0}
+      .drc-embed-label{font-weight:600;color:var(--dsw-alias-label-primary,#1f2329);white-space:nowrap}
+      .drc-embed-detail{color:var(--dsw-alias-label-tertiary,#8f959e);font-size:11px;line-height:16px;overflow-wrap:anywhere}
+      .drc-embed .drc-btn{padding:2px 8px;white-space:nowrap}
     `
 
     /**
@@ -358,6 +369,7 @@ window.__ModuleLoader__.load({
         border: `1px solid ${TOKEN.border}`, borderRadius: TOKEN.radiusLg,
         background: TOKEN.bgBase, padding: '12px 14px', fontSize: '12px',
         color: TOKEN.label, display: 'flex', flexDirection: 'column', gap: '8px',
+        boxSizing: 'border-box',
       },
       backdrop: {
         position: 'fixed', inset: 0, zIndex: 2147483000,
@@ -381,64 +393,6 @@ window.__ModuleLoader__.load({
         background: TOKEN.bgLayer2, color: TOKEN.label, fontSize: '12px', cursor: 'pointer',
       },
       hr: { border: 'none', borderTop: `1px solid ${TOKEN.border}`, margin: '2px 0' },
-    }
-
-    /**
-     * 每轮结束后在操作行旁边（官方「本轮用量」所在的 turn tail）显示本轮双边成本。
-     * 官方弹层本身没有插件槽位，只能放在紧邻的 turnTail 列表槽位里；token 明细仍在弹层内。
-     */
-    function TurnCost(props) {
-      const locale = useLocale(props.ctx)
-      const t = DICT[locale] ?? DICT.zh
-      const [entry, setEntry] = React.useState(null)
-      const [loaded, setLoaded] = React.useState(false)
-      // turnTail 的 owner.turn 是 TurnLocation 对象（含 .turn 数字），不是数字本身。
-      const turnNumber = props.turn && typeof props.turn === 'object' ? props.turn.turn : props.turn
-
-      React.useEffect(() => {
-        let alive = true
-        setEntry(null)
-        setLoaded(false)
-        if (!props.sessionId || turnNumber == null) {
-          setLoaded(true)
-          return () => { alive = false }
-        }
-        const query = new URLSearchParams({ sessionId: String(props.sessionId), turn: String(turnNumber) })
-        fetch(`/dsh-relay-compare/turn?${query.toString()}`)
-          .then((response) => response.json())
-          .then((body) => { if (alive) setEntry(body?.entry ?? null) })
-          .catch(() => { if (alive) setEntry(null) })
-          .finally(() => { if (alive) setLoaded(true) })
-        return () => { alive = false }
-      }, [props.sessionId, turnNumber])
-
-      if (!loaded || !entry || !((entry.calls ?? 0) > 0)) return null
-      const hits = entry.atCalls ?? 0
-      const calls = entry.calls ?? 0
-      const official = entry.officialAt ?? 0
-      const relay = entry.relayAt ?? 0
-      const saved = entry.saveAt ?? 0
-      const d = diffText(saved, t)
-      const pct = pctText(official, saved)
-      const basis = basisLabel(entry.basis, t)
-      const partial = hits > 0 && calls > hits
-      return h('div', {
-        style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', fontSize: '12px', color: TOKEN.label2, padding: '2px 4px' },
-        title: entry.basisDetail ? `${t.turnBasis}: ${entry.basisDetail}` : undefined,
-      },
-        h('span', { style: { fontWeight: 600 } }, t.turnFee),
-        hits > 0
-          ? h(React.Fragment, null,
-              h('span', null, `${t.official} ${money(official)}`),
-              h('span', null, `${t.relay} ${money(relay)}`),
-              d.word
-                ? h('span', { style: d.style }, `${d.word} ${d.text}${pct ? ` (${pct})` : ''}`)
-                : h('span', { style: styles.faint }, `${t.even} (0%)`),
-            )
-          : h('span', { style: styles.faint }, `${t.official} ${official > 0 ? money(official) : '—'} · ${t.relay} — · ${t.turnUnpriced}`),
-        partial ? h('span', { style: styles.faint }, t.turnPartial.replace('{a}', String(hits)).replace('{b}', String(calls))) : null,
-        basis ? h('span', { style: styles.faint }, `· ${t.turnBasis}: ${basis}`) : null,
-      )
     }
 
     /**
@@ -528,12 +482,30 @@ window.__ModuleLoader__.load({
       const locale = useLocale(ctx)
       const t = DICT[locale]
       const sessionId = props.sessionId
+      const embedded = props.embedded === true
+      const turnNumber = props.turn == null ? null : Number(props.turn)
       const [open, setOpen] = React.useState(false)
       const [busy, setBusy] = React.useState(false)
       const [draft, setDraft] = React.useState(null)
       const [note, setNote] = React.useState(null)
       const [newModel, setNewModel] = React.useState('')
+      const [turnEntry, setTurnEntry] = React.useState(null)
+      const [turnLoaded, setTurnLoaded] = React.useState(false)
       const { data, error, reload } = useSnapshot(sessionId)
+
+      React.useEffect(() => {
+        let alive = true
+        setTurnEntry(null)
+        setTurnLoaded(false)
+        if (!embedded || !sessionId || turnNumber == null || !Number.isFinite(turnNumber)) return () => { alive = false }
+        const query = new URLSearchParams({ sessionId: String(sessionId), turn: String(turnNumber) })
+        fetch(`/dsh-relay-compare/turn?${query.toString()}`, { headers: { accept: 'application/json' } })
+          .then((response) => response.json())
+          .then((body) => { if (alive) setTurnEntry(body?.ok ? (body.entry ?? null) : null) })
+          .catch(() => { if (alive) setTurnEntry(null) })
+          .finally(() => { if (alive) setTurnLoaded(true) })
+        return () => { alive = false }
+      }, [embedded, sessionId, turnNumber])
 
       React.useEffect(() => {
         if (!note) return
@@ -593,6 +565,16 @@ window.__ModuleLoader__.load({
       const coverage = data?.coverage ?? {}
       const maxSessions = coverage.maxSessions ?? 300
       const retainedSessions = coverage.retainedSessions ?? 0
+
+      const turnHits = turnEntry?.atCalls ?? 0
+      const turnCalls = turnEntry?.calls ?? 0
+      const turnOfficial = turnEntry?.officialAt ?? 0
+      const turnRelay = turnEntry?.relayAt ?? 0
+      const turnSaved = turnEntry?.saveAt ?? 0
+      const turnDiff = diffText(turnSaved, t)
+      const turnPct = pctText(turnOfficial, turnSaved)
+      const turnBasis = basisLabel(turnEntry?.basis, t)
+      const turnBasisTitle = turnEntry?.basisDetail ? `${t.turnBasis}: ${turnEntry.basisDetail}` : undefined
 
       const refresh = async () => {
         setBusy(true)
@@ -655,6 +637,72 @@ window.__ModuleLoader__.load({
           ...extra,
         }))
 
+      // Move the two former surfaces (turnTail row + composer chip) into the official usage dialog.
+      // The block is deliberately compact: on a phone the official dialog is only ~300px wide.
+      const embeddedSummary = h('div', { className: 'drc-embed' },
+        h('div', { className: 'drc-embed-head' },
+          h('span', { className: 'drc-embed-title' }, t.chip),
+          h('button', {
+            type: 'button', className: 'drc-btn', style: styles.button,
+            onClick: () => setOpen(true),
+          }, t.openSettings),
+        ),
+        !turnLoaded ? null : (turnCalls > 0
+          ? h(React.Fragment, null,
+              h('div', { className: 'drc-embed-row', title: turnBasisTitle },
+                h('span', { className: 'drc-embed-label' }, t.turnFee),
+                turnHits > 0
+                  ? h(React.Fragment, null,
+                      h('span', null, `${t.official} ${money(turnOfficial)}`),
+                      h('span', null, `${t.relay} ${money(turnRelay)}`),
+                      turnDiff.word
+                        ? h('span', { style: turnDiff.style }, `${turnDiff.word} ${turnDiff.text}${turnPct ? ` (${turnPct})` : ''}`)
+                        : h('span', { className: 'drc-embed-detail' }, `${t.even} (0%)`),
+                    )
+                  : h('span', { className: 'drc-embed-detail' },
+                      `${t.official} ${turnOfficial > 0 ? money(turnOfficial) : '—'} · ${t.relay} — · ${t.turnUnpriced}`),
+              ),
+              turnHits > 0 && turnCalls > turnHits
+                ? h('div', { className: 'drc-embed-detail' }, t.turnPartial.replace('{a}', String(turnHits)).replace('{b}', String(turnCalls)))
+                : null,
+              turnBasis
+                ? h('div', { className: 'drc-embed-detail', title: turnBasisTitle }, `${t.turnBasis}: ${turnBasis}`)
+                : null,
+            )
+          : h('div', { className: 'drc-embed-row' },
+              h('span', { className: 'drc-embed-label' }, t.turnFee),
+              h('span', { className: 'drc-embed-detail' }, t.turnNoData))),
+        anyUsage
+          ? h(React.Fragment, null,
+              h('div', { className: 'drc-embed-row' },
+                h('span', { className: 'drc-embed-label' }, t.session),
+                h('span', null, `${t.official} ${money(officialNow)}`),
+                h('span', null, `${t.relay} ${money(relayNow)}`),
+                diff.word
+                  ? h('span', { style: diff.style }, `${diff.word} ${diff.text}${pct ? ` (${pct})` : ''}`)
+                  : h('span', { className: 'drc-embed-detail' }, pricedNow > 0 ? `${t.even} (0%)` : t.unpriced),
+                partial
+                  ? h('span', { className: 'drc-embed-detail', title: t.atNotePartial.replace('{c}', String(atHits)) }, `${atHits}/${scopedCalls}`)
+                  : null,
+              ),
+              totalComparable > 0
+                ? h('div', { className: 'drc-embed-row', title: t.cumulativeNote.replace('{n}', String(maxSessions)) },
+                    h('span', { className: 'drc-embed-label' }, t.cumulativePrefix),
+                    cumulativeDiff.word
+                      ? h('span', { style: cumulativeDiff.style }, `${cumulativeDiff.word} ${cumulativeDiff.text}${cumulativePct ? ` (${cumulativePct})` : ''}`)
+                      : h('span', { className: 'drc-embed-detail' }, `${t.even} (0%)`),
+                  )
+                : null,
+            )
+          : h('div', { className: 'drc-embed-row' },
+              h('span', { className: 'drc-embed-label' }, t.session),
+              h('span', { className: 'drc-embed-detail' }, t.empty)),
+        (error || stale || unpriced > 0 || (turnLoaded && turnCalls > 0 && turnHits === 0))
+          ? h('div', { className: 'drc-embed-detail', style: { color: TOKEN.warn } },
+              error ? `${t.error}: ${error}` : (unpriced > 0 ? t.unpriced : (stale ? t.stale : t.turnUnpriced)))
+          : null,
+      )
+
       const chip = h('button', {
         className: 'drc-chip',
         'aria-expanded': open,
@@ -695,7 +743,9 @@ window.__ModuleLoader__.load({
           : null,
       )
 
-      if (!open) return h(React.Fragment, null, h('style', null, CSS), chip)
+      const top = embedded ? embeddedSummary : chip
+
+      if (!open) return h(React.Fragment, null, h('style', null, CSS), top)
 
       const models = data?.modelPrices ?? []
       const unpricedModels = models.filter((row) => row.source === 'none')
@@ -930,7 +980,63 @@ window.__ModuleLoader__.load({
         ),
       )
 
-      return h(React.Fragment, null, h('style', null, CSS), chip, ReactDOM.createPortal(panel, document.body))
+      return h(React.Fragment, null, h('style', null, CSS), top, ReactDOM.createPortal(panel, document.body))
+    }
+
+    /**
+     * 官方「本轮用量」弹层没有插件槽位：监听 [data-turn-usage-details]，
+     * 把费用区块 portal 进同一个 dialog。轮次从当前展开的 Usage 按钮所在
+     * 的 [data-turn-tail] 读取，避免把上一轮的费用挂到这一轮。
+     */
+    function EmbedHost(props) {
+      const ctx = props.ctx
+      const [host, setHost] = React.useState(null)
+
+      React.useEffect(() => {
+        let frame = 0
+        const scan = () => {
+          const details = document.querySelector('[data-turn-usage-details]')
+          const dialog = details?.closest('[role="dialog"]') ?? null
+          if (!dialog || !details?.parentNode) {
+            // Keep the last host mounted: clicking inside the settings panel is outside the
+            // official dialog and closes it, but must not unmount this panel mid-interaction.
+            return
+          }
+          let turn = null
+          for (const button of document.querySelectorAll('[data-turn-tail] button[aria-haspopup="dialog"][aria-expanded="true"]')) {
+            const tail = button.closest('[data-turn-tail]')
+            const value = Number(tail?.getAttribute('data-turn-tail'))
+            if (Number.isFinite(value)) { turn = value; break }
+          }
+          if (turn === null) return
+          let container = dialog.querySelector('[data-drc-embed-host]')
+          if (container === null) {
+            container = document.createElement('div')
+            container.setAttribute('data-drc-embed-host', '')
+            details.parentNode.insertBefore(container, details.nextSibling)
+          }
+          setHost((prev) => (prev !== null && prev.container === container && prev.turn === turn ? prev : { container, turn }))
+        }
+        const schedule = () => {
+          if (frame) return
+          frame = requestAnimationFrame(() => { frame = 0; scan() })
+        }
+        const observer = new MutationObserver(schedule)
+        observer.observe(document.body, { childList: true, subtree: true })
+        schedule()
+        return () => {
+          observer.disconnect()
+          if (frame) cancelAnimationFrame(frame)
+          document.querySelectorAll('[data-drc-embed-host]').forEach((node) => node.remove())
+        }
+      }, [])
+
+      if (host === null) return null
+      return ReactDOM.createPortal(
+        h(Boundary, { locale: readLocale(ctx) },
+          h(Widget, { ...props, ctx, embedded: true, turn: host.turn, key: String(host.turn) })),
+        host.container,
+      )
     }
 
     return {
@@ -942,12 +1048,7 @@ window.__ModuleLoader__.load({
           name: 'conversation.composer.dock',
           id: 'relay-compare',
           order: 6,
-        }, (props) => h(Boundary, { locale: readLocale(ctx) }, h(Widget, { ...props, ctx }))))
-        ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
-          name: 'conversation.chat.turnTail',
-          id: 'relay-compare-turn-cost',
-          order: 50,
-        }, (props) => h(Boundary, { locale: readLocale(ctx) }, h(TurnCost, { ...props, ctx }))))
+        }, (props) => h(Boundary, { locale: readLocale(ctx) }, h(EmbedHost, { ...props, ctx }))))
       },
     }
   },
